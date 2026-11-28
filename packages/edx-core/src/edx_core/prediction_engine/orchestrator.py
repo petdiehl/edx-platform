@@ -1,6 +1,9 @@
 """Registry-driven scientific calculations with mandatory provenance receipts."""
 
 from typing import Any
+import math
+
+import numpy as np
 
 from edx_core.contracts.schemas import (
     CalculationReceipt,
@@ -10,6 +13,11 @@ from edx_core.physics_engine.diffusion import (
     MODEL_ID as DIFFUSION_MODEL_ID,
     REFERENCE as DIFFUSION_REFERENCE,
     arrhenius_diffusivity_m2_s,
+)
+from edx_core.physics_engine.heat_transfer import (
+    MODEL_ID as HEAT_TRANSFER_MODEL_ID,
+    REFERENCE as HEAT_TRANSFER_REFERENCE,
+    solve_heat_transfer_1d,
 )
 from edx_core.physics_engine.martensite import (
     MODEL_ID as MARTENSITE_MODEL_ID,
@@ -48,6 +56,18 @@ class PredictionOrchestrator:
         celsius_constant: float | None = None,
         pre_exponential_m2_s: float | None = None,
         activation_energy_j_mol: float | None = None,
+        initial_temperature_k: list[float] | None = None,
+        density_kg_m3: float | None = None,
+        specific_heat_j_kg_k: float | None = None,
+        conductivity_w_m_k: float | None = None,
+        dx_m: float | None = None,
+        dt_s: float | None = None,
+        steps: int | None = None,
+        geometry: str | None = None,
+        convection_coefficient_w_m2_k: float = 0.0,
+        ambient_temperature_k: float = 293.15,
+        emissivity: float = 0.0,
+        volumetric_heat_generation_w_m3: float = 0.0,
     ) -> CalculationReceipt:
         """Dispatch a validated model calculation and return its complete receipt."""
         model = self.validator.model(model_id)
@@ -130,6 +150,48 @@ class PredictionOrchestrator:
                 "activation_energy_j_mol": activation_energy_j_mol,
             }
             reference = DIFFUSION_REFERENCE
+        elif model_id == HEAT_TRANSFER_MODEL_ID:
+            required = {
+                "initial_temperature_k": initial_temperature_k,
+                "density_kg_m3": density_kg_m3,
+                "specific_heat_j_kg_k": specific_heat_j_kg_k,
+                "conductivity_w_m_k": conductivity_w_m_k,
+                "dx_m": dx_m,
+                "dt_s": dt_s,
+                "steps": steps,
+                "geometry": geometry,
+            }
+            missing = [name for name, value in required.items() if value is None]
+            if missing:
+                raise ValueError(f"Missing heat-transfer inputs: {', '.join(missing)}")
+            profile = solve_heat_transfer_1d(
+                initial_temperature_k,
+                density_kg_m3,
+                specific_heat_j_kg_k,
+                conductivity_w_m_k,
+                dx_m,
+                dt_s,
+                steps,
+                geometry=geometry,
+                convection_coefficient_w_m2_k=convection_coefficient_w_m2_k,
+                ambient_temperature_k=ambient_temperature_k,
+                emissivity=emissivity,
+                volumetric_heat_generation_w_m3=volumetric_heat_generation_w_m3,
+                validator=self.validator,
+            )
+            result = {
+                "surface_temperature_k": profile["surface_temperature_k"][-1],
+                "core_temperature_k": profile["core_temperature_k"][-1],
+            }
+            input_snapshot = {
+                **required,
+                "convection_coefficient_w_m2_k": convection_coefficient_w_m2_k,
+                "ambient_temperature_k": ambient_temperature_k,
+                "emissivity": emissivity,
+                "volumetric_heat_generation_w_m3": volumetric_heat_generation_w_m3,
+            }
+            assumptions.extend(model.get("assumptions", []))
+            reference = HEAT_TRANSFER_REFERENCE
         else:
             raise ValueError(f"No calculation implementation is available for {model_id}")
 
@@ -149,6 +211,10 @@ class PredictionOrchestrator:
             MARTENSITE_MODEL_ID: {"martensite_fraction": "dimensionless"},
             TEMPERING_MODEL_ID: {"hollomon_jaffe_parameter": "K"},
             DIFFUSION_MODEL_ID: {"diffusivity_m2_s": "m^2/s"},
+            HEAT_TRANSFER_MODEL_ID: {
+                "surface_temperature_k": "K",
+                "core_temperature_k": "K",
+            },
         }[model_id]
         uncertainty_std = {
             key: (upper - lower) / (2.0 * 1.96)
@@ -171,4 +237,149 @@ class PredictionOrchestrator:
             confidence_interval_95=uncertainty_interval,
             domain_status="in_domain",
             warnings=warnings,
+        )
+
+
+class CorePredictionOrchestrator:
+    """Run registry-approved calculations with input uncertainty propagation."""
+
+    MONTE_CARLO_SAMPLES = 1000
+
+    def __init__(
+        self,
+        validator: DomainValidator | None = None,
+        *,
+        random_seed: int | None = None,
+        calibrator: Any | None = None,
+    ) -> None:
+        self.validator = validator or DomainValidator()
+        self.calculator = PredictionOrchestrator(self.validator)
+        self.random = np.random.default_rng(random_seed)
+        self.calibrator = calibrator
+
+    def _sample_inputs(
+        self,
+        inputs: dict[str, Any],
+        uncertainties: dict[str, float],
+    ) -> dict[str, Any]:
+        """Draw one normal sample, rejecting unknown and invalid uncertainty keys."""
+        sampled = inputs.copy()
+        for name, standard_deviation in uncertainties.items():
+            if (
+                not isinstance(standard_deviation, (int, float))
+                or isinstance(standard_deviation, bool)
+                or not math.isfinite(standard_deviation)
+                or standard_deviation < 0.0
+            ):
+                raise ValueError(f"Uncertainty for {name} must be finite and non-negative")
+            if "." in name:
+                parent, element = name.split(".", maxsplit=1)
+                if parent != "composition" or not isinstance(
+                    sampled.get("composition"), ChemicalComposition
+                ):
+                    raise ValueError(f"Unsupported uncertain input {name!r}")
+                composition_values = sampled["composition"].model_dump()
+                if element not in composition_values:
+                    raise ValueError(f"Unknown composition element {element!r}")
+                composition_values[element] = float(
+                    self.random.normal(
+                        composition_values[element], standard_deviation
+                    )
+                )
+                sampled["composition"] = ChemicalComposition(**composition_values)
+                continue
+            if name not in sampled:
+                raise ValueError(f"Unknown uncertain input {name!r}")
+            value = sampled[name]
+            if isinstance(value, bool):
+                raise ValueError(f"Input {name!r} is not a continuous numeric value")
+            if isinstance(value, (int, float)):
+                sampled[name] = float(self.random.normal(value, standard_deviation))
+            elif name == "initial_temperature_k" and isinstance(value, list):
+                offset = float(self.random.normal(0.0, standard_deviation))
+                sampled[name] = [temperature + offset for temperature in value]
+            else:
+                raise ValueError(f"Input {name!r} is not a continuous numeric value")
+        return sampled
+
+    def calculate(
+        self,
+        model_id: str,
+        *,
+        input_uncertainties: dict[str, float] | None = None,
+        calibration_features: list[float] | None = None,
+        calibration_target: str | None = None,
+        **model_inputs: Any,
+    ) -> CalculationReceipt:
+        """Select, validate, calculate, and return a reproducible Monte Carlo receipt."""
+        self.validator.model(model_id)
+        uncertainties = input_uncertainties or {}
+        baseline = self.calculator.calculate(model_id, **model_inputs)
+
+        if uncertainties:
+            samples: dict[str, list[float]] = {
+                key: [] for key in baseline.result_si
+            }
+            for _ in range(self.MONTE_CARLO_SAMPLES):
+                sample_inputs = self._sample_inputs(model_inputs, uncertainties)
+                sample_receipt = self.calculator.calculate(
+                    model_id, **sample_inputs
+                )
+                for key, value in sample_receipt.result_si.items():
+                    samples[key].append(value)
+        else:
+            samples = {key: [value] for key, value in baseline.result_si.items()}
+
+        warnings = list(baseline.warnings)
+        if self.calibrator is not None:
+            if calibration_features is None:
+                raise ValueError(
+                    "calibration_features are required when a calibrator is configured"
+                )
+            target = calibration_target
+            if target is None:
+                if len(samples) != 1:
+                    raise ValueError(
+                        "calibration_target is required for multi-output calculations"
+                    )
+                target = next(iter(samples))
+            if target not in samples:
+                raise ValueError(f"Unknown calibration target {target!r}")
+            adjusted: list[float] = []
+            for value in samples[target]:
+                prediction = self.calibrator.predict(calibration_features, value)
+                adjusted.append(prediction.value)
+                if prediction.warning and prediction.warning not in warnings:
+                    warnings.append(prediction.warning)
+            samples[target] = adjusted
+
+        means = {key: float(np.mean(values)) for key, values in samples.items()}
+        uncertainty_std = {
+            key: (
+                float(np.std(values, ddof=1))
+                if len(values) > 1
+                else 0.0
+            )
+            for key, values in samples.items()
+        }
+        intervals = {
+            key: (
+                float(np.quantile(values, 0.025)),
+                float(np.quantile(values, 0.975)),
+            )
+            for key, values in samples.items()
+        }
+        snapshot = baseline.input_snapshot.copy()
+        if uncertainties:
+            snapshot["input_uncertainties"] = uncertainties.copy()
+            snapshot["monte_carlo_samples"] = self.MONTE_CARLO_SAMPLES
+        return baseline.model_copy(
+            update={
+                "input_snapshot": snapshot,
+                "result_value_si": means,
+                "uncertainty_std": uncertainty_std,
+                "confidence_interval_95": intervals,
+                "warnings": warnings,
+                "domain_status": "in_domain",
+            }
         )

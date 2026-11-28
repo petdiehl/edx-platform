@@ -90,6 +90,23 @@ class DomainValidator:
                 f"[{limits[0]}, {limits[1]}] for model {model_id}"
             )
 
+    def validate_parameter(self, model_id: str, feature: str, value: float) -> None:
+        """Validate a finite scalar against an explicit registered interval."""
+        model = self.model(model_id)
+        limits = model.get("valid_domain", {}).get(feature)
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or not isinstance(limits, list)
+            or len(limits) != 2
+            or value < limits[0]
+            or value > limits[1]
+        ):
+            raise OutOfDomainError(
+                f"{feature}={value} is outside the registered domain for {model_id}"
+            )
+
     def validate_temperature_relation(
         self, model_id: str, temperature_k: float, martensite_start_k: float
     ) -> None:

@@ -130,6 +130,7 @@ class HeatRecord(StrictModel):
     thermal_condition: ThermalCondition | None = None
     source: str | None = Field(default=None, min_length=1)
     experimental_properties: dict[str, float] = Field(default_factory=dict)
+    is_public_benchmark: bool = False
 
     @model_validator(mode="after")
     def require_complete_record_shape(self) -> "HeatRecord":
@@ -154,6 +155,19 @@ class HeatRecord(StrictModel):
         if not current_complete and not legacy_complete:
             raise ValueError("HeatRecord requires a complete current or legacy shape")
         return self
+
+
+class ExperimentalTest(StrictModel):
+    """A tenant-owned experiment or explicitly public benchmark measurement."""
+
+    tenant_id: str = Field(min_length=1)
+    test_id: str = Field(min_length=1)
+    heat_id: str = Field(min_length=1)
+    furnace_id: str = Field(min_length=1)
+    test_type: str = Field(min_length=1)
+    result_value: float | None = Field(default=None, allow_inf_nan=False)
+    result_unit: str = Field(min_length=1)
+    is_public_benchmark: bool = False
 
 
 class CalculationReceipt(StrictModel):

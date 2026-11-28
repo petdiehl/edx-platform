@@ -1,5 +1,23 @@
 {
-  "agents": {},
+  "agents": {
+    "EDX Core": {
+      "workspace": "/workspaces/edx-platform",
+      "status": "complete",
+      "task": "Block C: heat transfer, tenant-isolated repository, uncertainty, residual calibration",
+      "model": "Copilot SDK",
+      "updated_at": "2026-11-28T21:29:04.953918+00:00"
+    }
+  },
   "approval_gates": [],
-  "logs": []
+  "logs": [
+    {
+      "timestamp": "2026-11-28T21:29:04.953918+00:00",
+      "role": "EDX Core",
+      "workspace": "/workspaces/edx-platform",
+      "status": "complete",
+      "task": "Block C: heat transfer, tenant-isolated repository, uncertainty, residual calibration",
+      "model": "Copilot SDK",
+      "message": "94 tests passing; 98.45% package coverage; modules A-C implemented and verified."
+    }
+  ]
 }

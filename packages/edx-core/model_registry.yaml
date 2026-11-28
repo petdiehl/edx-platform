@@ -52,3 +52,23 @@ models:
     assumptions:
       - "Diffusivity is isotropic and constant in space for the one-dimensional solver."
       - "The solver uses zero-flux boundaries."
+  EDX-HEAT-FOURIER-1D:
+    version: "1.0.0"
+    name: "Transient one-dimensional Fourier heat conduction"
+    reference: "Crank, J. (1975), The Mathematics of Diffusion, 2nd edition, Oxford University Press."
+    valid_domain:
+      temperature_k: [1.0, 3500.0]
+      density_kg_m3: [100.0, 30000.0]
+      specific_heat_j_kg_k: [1.0, 10000.0]
+      conductivity_w_m_k: [0.000001, 1000.0]
+      dx_m: [0.000000001, 1.0]
+      dt_s: [0.000000000001, 1000000000.0]
+      convection_coefficient_w_m2_k: [0.0, 1000000.0]
+      emissivity: [0.0, 1.0]
+      volumetric_heat_generation_w_m3: [-1000000000000.0, 1000000000000.0]
+      geometry: ["plate", "cylinder"]
+    assumptions:
+      - "Constant density, heat capacity, and conductivity over each time step."
+      - "The domain is the symmetric half-thickness of a plate or cylinder."
+      - "Convection and radiation are applied at the exposed surface."
+      - "Radiation exchanges with a large surrounding at ambient temperature."
