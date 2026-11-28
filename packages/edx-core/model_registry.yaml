@@ -1,0 +1,54 @@
+registry_version: "1.0.0"
+models:
+  EDX-CRIT-ANDREWS-1965:
+    version: "1.0.0"
+    name: "Critical temperatures Ac1, Ac3, Ms"
+    reference: "Andrews, K. W. (1965), Empirical formulae for the calculation of some transformation temperatures, JISI, 203, 721-727."
+    valid_domain:
+      material_class: "carbon and low-alloy steels"
+      composition_mass_percent:
+        C: [0.0, 0.6]
+        Mn: [0.0, 2.0]
+        Si: [0.0, 2.0]
+        Ni: [0.0, 5.0]
+        Cr: [0.0, 3.0]
+        Mo: [0.0, 1.0]
+        V: [0.0, 1.0]
+        W: [0.0, 2.0]
+    assumptions:
+      - "Composition is reported in mass percent."
+      - "Ac1 and Ac3 equations use the conventional Andrews empirical coefficients."
+  EDX-MART-KM-1959:
+    version: "1.0.0"
+    name: "Koistinen-Marburger martensite fraction"
+    reference: "Koistinen, D. P. & Marburger, R. E. (1959), Acta Metallurgica, 7, 59-60. DOI: 10.1016/0001-6160(59)90170-1."
+    valid_domain:
+      temperature_relation: "temperature_k < martensite_start_k"
+      available_austenite_fraction: [0.0, 1.0]
+      metallurgical_state:
+        initial_microstructure: ["austenite"]
+        available_austenite_fraction: [0.0, 1.0]
+    parameters:
+      alpha_per_k: 0.011
+    assumptions:
+      - "The conventional Koistinen-Marburger coefficient 0.011 K^-1 is used."
+  EDX-TEMP-HJ-1945:
+    version: "1.0.0"
+    name: "Hollomon-Jaffe tempering parameter"
+    reference: "Hollomon, J. H. & Jaffe, L. C. (1945), Time-temperature relations in tempering steel, Metals Technology,  H.T. 1010."
+    valid_domain:
+      process: "equivalent isothermal tempering without secondary hardening"
+      temperature_k: [473.15, 973.15]
+    assumptions:
+      - "The empirical constant C must be selected for the material and process."
+      - "Time is converted from seconds to hours inside the equation."
+      - "The registered temperature interval is the EDX operational tempering domain."
+  EDX-DIFF-FICK-1975:
+    version: "1.0.0"
+    name: "Arrhenius diffusivity and Fick's second law"
+    reference: "Crank, J. (1975), The Mathematics of Diffusion, 2nd edition, Oxford University Press."
+    valid_domain:
+      temperature_k: [673.15, 1473.15]
+    assumptions:
+      - "Diffusivity is isotropic and constant in space for the one-dimensional solver."
+      - "The solver uses zero-flux boundaries."

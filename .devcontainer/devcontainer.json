@@ -1,0 +1,13 @@
+{
+  "name": "EDX Metallurgical Core",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "postCreateCommand": "python -m pip install uv && uv pip install --system 'pydantic>=2.0' numpy scipy scikit-learn pint hypothesis pytest pytest-cov pyyaml",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff"
+      ]
+    }
+  }
+}

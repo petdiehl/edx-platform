@@ -1,0 +1,31 @@
+name: EDX Core Exhaustion Gates
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  scientific-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/edx-core/pyproject.toml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package and test dependencies
+        working-directory: packages/edx-core
+        run: uv sync --extra test
+      - name: Run dimensional, domain, and literature benchmark gates
+        working-directory: packages/edx-core
+        run: >-
+          uv run pytest
+          tests/unit_dimensional
+          tests/domain_guards
+          tests/golden_datasets
+          --cov=edx_core
+          --cov-report=term-missing
+          --cov-fail-under=95

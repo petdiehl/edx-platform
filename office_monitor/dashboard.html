@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EDX Core — Office Monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #0b1118;
+      color: #d7e2ee;
+      --panel: #121d28;
+      --border: #26394b;
+      --muted: #91a5b8;
+      --green: #60d394;
+      --amber: #ffca66;
+      --red: #ff7777;
+      --blue: #70b7ff;
+    }
+    body { margin: 0 auto; max-width: 1280px; padding: 28px; }
+    h1, h2 { margin-top: 0; }
+    h1 { color: var(--blue); letter-spacing: .04em; }
+    h2 { font-size: 1rem; color: var(--muted); }
+    .kpis, .columns { display: grid; gap: 14px; }
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 22px 0; }
+    .columns { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .panel, .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .value { display: block; font-size: 1.7rem; font-weight: 700; }
+    .label, .muted, time { color: var(--muted); }
+    .agent, .log, .gate { border-top: 1px solid var(--border); padding: 10px 0; }
+    .status { font-weight: 700; }
+    .running, .approved, .complete { color: var(--green); }
+    .pending, .waiting { color: var(--amber); }
+    .failed, .blocked { color: var(--red); }
+    .log { display: grid; grid-template-columns: 175px 1fr; gap: 10px; overflow-wrap: anywhere; }
+    .empty { color: var(--muted); font-style: italic; }
+    #updated { color: var(--muted); float: right; }
+  </style>
+</head>
+<body>
+  <h1>EDX METALLURGICAL CORE <span id="updated"></span></h1>
+  <p class="muted">Monitor local de agentes, portões de aprovação e eventos de execução.</p>
+  <section class="kpis" aria-label="Indicadores">
+    <div class="kpi"><span id="agent-count" class="value">0</span><span class="label">Agentes</span></div>
+    <div class="kpi"><span id="running-count" class="value">0</span><span class="label">Em execução</span></div>
+    <div class="kpi"><span id="gate-count" class="value">0</span><span class="label">Portões pendentes</span></div>
+    <div class="kpi"><span id="log-count" class="value">0</span><span class="label">Eventos recentes</span></div>
+  </section>
+  <div class="columns">
+    <section class="panel"><h2>AGENTES</h2><div id="agents"></div></section>
+    <section class="panel"><h2>PORTÕES DE APROVAÇÃO</h2><div id="gates"></div></section>
+  </div>
+  <section class="panel" style="margin-top:14px"><h2>LOG EM TEMPO REAL</h2><div id="logs"></div></section>
+  <script>
+    const stateUrl = new URL("./office_state.json", window.location.href);
+    const text = (value) => String(value ?? "");
+    const empty = (container, message) => {
+      container.replaceChildren();
+      const item = document.createElement("p");
+      item.className = "empty";
+      item.textContent = message;
+      container.append(item);
+    };
+    const render = (state) => {
+      const agents = Object.entries(state.agents || {});
+      const gates = state.approval_gates || [];
+      const logs = (state.logs || []).slice(-50).reverse();
+      document.querySelector("#agent-count").textContent = agents.length;
+      document.querySelector("#running-count").textContent =
+        agents.filter(([, agent]) => agent.status === "running").length;
+      document.querySelector("#gate-count").textContent =
+        gates.filter((gate) => gate.status === "pending").length;
+      document.querySelector("#log-count").textContent = logs.length;
+      document.querySelector("#updated").textContent =
+        `Atualizado ${new Date().toLocaleTimeString()}`;
+
+      const agentList = document.querySelector("#agents");
+      agentList.replaceChildren();
+      if (!agents.length) empty(agentList, "Nenhum agente reportado.");
+      for (const [role, agent] of agents) {
+        const row = document.createElement("div");
+        row.className = "agent";
+        const title = document.createElement("strong");
+        title.textContent = `${role} · ${text(agent.model)}`;
+        const detail = document.createElement("div");
+        detail.textContent = `${text(agent.task)} — ${text(agent.workspace)}`;
+        const status = document.createElement("span");
+        status.className = `status ${text(agent.status).toLowerCase()}`;
+        status.textContent = text(agent.status);
+        row.append(title, detail, status);
+        agentList.append(row);
+      }
+
+      const gateList = document.querySelector("#gates");
+      gateList.replaceChildren();
+      if (!gates.length) empty(gateList, "Nenhum portão pendente.");
+      for (const gate of gates) {
+        const row = document.createElement("div");
+        row.className = "gate";
+        row.textContent = `${text(gate.name)} · ${text(gate.status)} · ${text(gate.owner)}`;
+        gateList.append(row);
+      }
+
+      const logList = document.querySelector("#logs");
+      logList.replaceChildren();
+      if (!logs.length) empty(logList, "Aguardando eventos.");
+      for (const entry of logs) {
+        const row = document.createElement("div");
+        row.className = "log";
+        const time = document.createElement("time");
+        time.textContent = text(entry.timestamp);
+        const message = document.createElement("span");
+        message.textContent =
+          `[${text(entry.role)} · ${text(entry.status)}] ${text(entry.message)}`;
+        row.append(time, message);
+        logList.append(row);
+      }
+    };
+    const refresh = async () => {
+      try {
+        const response = await fetch(`${stateUrl}?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        render(await response.json());
+      } catch (error) {
+        document.querySelector("#updated").textContent =
+          `Falha ao atualizar: ${text(error.message)}`;
+      }
+    };
+    refresh();
+    window.setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

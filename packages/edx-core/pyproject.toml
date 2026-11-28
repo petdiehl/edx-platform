@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "edx-core"
+version = "0.1.0"
+description = "Scientific and computational core for metallurgical engineering"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2.0",
+  "numpy",
+  "scipy",
+  "scikit-learn",
+  "pint",
+  "pyyaml",
+]
+
+[project.optional-dependencies]
+test = [
+  "hypothesis",
+  "pytest",
+  "pytest-cov",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/edx_core"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["edx_core"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true

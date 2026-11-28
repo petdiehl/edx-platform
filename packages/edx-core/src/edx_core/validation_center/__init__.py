@@ -1,0 +1,1 @@
+"""Scientific model domain validation."""
