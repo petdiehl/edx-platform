@@ -12,6 +12,21 @@ from edx_core.contracts.schemas import ChemicalComposition
 class OutOfDomainError(ValueError):
     """Raised when an input lies outside a model's registered validity domain."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        model_id: str | None = None,
+        limit: str | None = None,
+        value: Any = None,
+        bounds: Any = None,
+    ) -> None:
+        super().__init__(message)
+        self.model_id = model_id
+        self.limit = limit
+        self.value = value
+        self.bounds = bounds
+
 
 class DomainValidator:
     """Validate model inputs against the master YAML registry."""
@@ -52,9 +67,13 @@ class DomainValidator:
             if value != 0.0 and element not in limits
         ]
         if unknown_nonzero:
+            element = unknown_nonzero[0]
             raise OutOfDomainError(
                 f"Composition elements {', '.join(unknown_nonzero)} are not "
-                f"calibrated for model {model_id}"
+                f"calibrated for model {model_id}",
+                model_id=model_id,
+                limit=f"composition_mass_percent.{element}",
+                value=values[element],
             )
         for element, bounds in limits.items():
             if element not in values or not isinstance(bounds, list) or len(bounds) != 2:
@@ -66,7 +85,11 @@ class DomainValidator:
             if not lower <= value <= upper:
                 raise OutOfDomainError(
                     f"{element}={value} wt.% is outside [{lower}, {upper}] "
-                    f"for model {model_id}"
+                    f"for model {model_id}",
+                    model_id=model_id,
+                    limit=f"composition_mass_percent.{element}",
+                    value=value,
+                    bounds=[lower, upper],
                 )
 
     def validate_temperature(self, model_id: str, temperature_k: float) -> None:
@@ -82,12 +105,19 @@ class DomainValidator:
             raise OutOfDomainError("temperature_k must be finite and greater than 0 K")
         if not isinstance(limits, list) or len(limits) != 2:
             raise OutOfDomainError(
-                f"Temperature domain is not registered for model {model_id}"
+                f"Temperature domain is not registered for model {model_id}",
+                model_id=model_id,
+                limit="temperature_k",
+                value=temperature_k,
             )
         if not limits[0] <= temperature_k <= limits[1]:
             raise OutOfDomainError(
                 f"temperature_k={temperature_k} K is outside "
-                f"[{limits[0]}, {limits[1]}] for model {model_id}"
+                f"[{limits[0]}, {limits[1]}] for model {model_id}",
+                model_id=model_id,
+                limit="temperature_k",
+                value=temperature_k,
+                bounds=limits,
             )
 
     def validate_parameter(self, model_id: str, feature: str, value: float) -> None:
@@ -104,7 +134,11 @@ class DomainValidator:
             or value > limits[1]
         ):
             raise OutOfDomainError(
-                f"{feature}={value} is outside the registered domain for {model_id}"
+                f"{feature}={value} is outside the registered domain for {model_id}",
+                model_id=model_id,
+                limit=feature,
+                value=value,
+                bounds=limits,
             )
 
     def validate_temperature_relation(
@@ -127,11 +161,24 @@ class DomainValidator:
                 or not math.isfinite(value)
                 or value <= 0.0
             ):
-                raise OutOfDomainError(f"{label} must be finite and greater than 0 K")
+                raise OutOfDomainError(
+                    f"{label} must be finite and greater than 0 K",
+                    model_id=model_id,
+                    limit=label,
+                    value=value,
+                    bounds=[0.0, None],
+                )
         if temperature_k >= martensite_start_k:
             raise OutOfDomainError(
                 f"temperature_k={temperature_k} K must be below "
-                f"martensite_start_k={martensite_start_k} K"
+                f"martensite_start_k={martensite_start_k} K",
+                model_id=model_id,
+                limit="temperature_relation",
+                value={
+                    "temperature_k": temperature_k,
+                    "martensite_start_k": martensite_start_k,
+                },
+                bounds="temperature_k < martensite_start_k",
             )
 
     def validate_fraction(self, model_id: str, feature: str, value: float) -> None:
@@ -147,7 +194,11 @@ class DomainValidator:
             or not limits[0] <= value <= limits[1]
         ):
             raise OutOfDomainError(
-                f"{feature}={value} is outside the registered domain for {model_id}"
+                f"{feature}={value} is outside the registered domain for {model_id}",
+                model_id=model_id,
+                limit=feature,
+                value=value,
+                bounds=limits,
             )
 
     def validate_metallurgical_state(
@@ -186,7 +237,11 @@ class DomainValidator:
             if not is_valid:
                 raise OutOfDomainError(
                     f"{name}={value!r} is outside the registered metallurgical-state "
-                    f"domain for model {model_id}"
+                    f"domain for model {model_id}",
+                    model_id=model_id,
+                    limit=f"metallurgical_state.{name}",
+                    value=value,
+                    bounds=limits,
                 )
 
     def validate_heat_record(self, model_id: str, record: Any) -> None:

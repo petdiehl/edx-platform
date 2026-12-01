@@ -59,7 +59,7 @@ def test_heat_record_requires_complete_current_metallurgical_contract() -> None:
             heat_id="heat-2",
             steel_grade="42CrMo4",
         )
-    with pytest.raises(ValidationError, match="all metallurgical fields"):
+    with pytest.raises(ValidationError, match="grade, austenitizing temperature"):
         HeatRecord(
             tenant_id="tenant-1",
             heat_id="heat-3",

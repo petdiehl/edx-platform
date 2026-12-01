@@ -3,9 +3,16 @@
     "EDX Core": {
       "workspace": "/workspaces/edx-platform",
       "status": "complete",
-      "task": "Block C: heat transfer, tenant-isolated repository, uncertainty, residual calibration",
+      "task": "Added run_critical_temperatures for AISI 4140 receipt example",
       "model": "Copilot SDK",
-      "updated_at": "2026-11-28T21:29:04.953918+00:00"
+      "updated_at": "2026-11-28T21:35:05.350302+00:00"
+    },
+    "Arquiteto de Documentação": {
+      "workspace": "main",
+      "status": "idle",
+      "task": "Documentação técnica e compêndio matemático gerados em docs/technical/",
+      "model": "Copilot Agent",
+      "updated_at": "2026-11-30T19:58:30.458854+00:00"
     }
   },
   "approval_gates": [],
@@ -18,6 +25,24 @@
       "task": "Block C: heat transfer, tenant-isolated repository, uncertainty, residual calibration",
       "model": "Copilot SDK",
       "message": "94 tests passing; 98.45% package coverage; modules A-C implemented and verified."
+    },
+    {
+      "timestamp": "2026-11-28T21:35:05.350302+00:00",
+      "role": "EDX Core",
+      "workspace": "/workspaces/edx-platform",
+      "status": "complete",
+      "task": "Added run_critical_temperatures for AISI 4140 receipt example",
+      "model": "Copilot SDK",
+      "message": "96 tests passing; 98.47% package coverage; example receipt verified with unreported microstructure left as null."
+    },
+    {
+      "timestamp": "2026-11-30T19:58:30.458854+00:00",
+      "role": "Arquiteto de Documentação",
+      "workspace": "main",
+      "status": "idle",
+      "task": "Documentação técnica e compêndio matemático gerados em docs/technical/",
+      "model": "Copilot Agent",
+      "message": "Documentação oficial v0.1 gerada com sucesso"
     }
   ]
 }

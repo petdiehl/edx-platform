@@ -72,3 +72,42 @@ models:
       - "The domain is the symmetric half-thickness of a plate or cylinder."
       - "Convection and radiation are applied at the exposed surface."
       - "Radiation exchanges with a large surrounding at ambient temperature."
+  EDX-STEEL-MCDM-V1:
+    version: "1.0.0"
+    name: "Weighted multi-criteria material ranking"
+    reference: "EDX decision-support method; min-max normalization, user-defined criteria and weights."
+    valid_domain:
+      weights: "Finite non-negative values with a positive sum."
+      mandatory_filters: "Candidates require measured hardness and service temperature."
+    assumptions:
+      - "Scores are comparative within the submitted candidate set and are not material certifications."
+      - "Missing requested properties are surfaced and prevent candidate scoring."
+  EDX-THERMO-BASELINE-V1:
+    version: "1.0.0"
+    name: "Industrial thermal baseline and recipe cost projection"
+    reference: "EDX operational KPI definitions; no external physical model implied."
+    valid_domain:
+      energy: "Finite non-negative measured or explicitly proposed kWh."
+      energy_price: "Finite non-negative BRL/kWh supplied by the user."
+    assumptions:
+      - "Projected savings use explicit energy baseline and proposal inputs and do not imply automatic optimization."
+      - "Quality and approved mass follow the submitted status labels."
+  EDX-FORGE-ARCHARD-1953:
+    version: "1.0.0"
+    name: "Archard wear-life estimate with hot-hardness retention"
+    reference: "Archard, J. F. (1953), Contact and rubbing of flat surfaces, Journal of Applied Physics, 24, 981-988."
+    valid_domain:
+      archard_coefficient: "Positive experimentally calibrated, dimensionless coefficient."
+      hardness_pa: "Measured hardness in pascals; no generic HRC conversion is assumed."
+      hot_hardness_retention: [0.0, 1.0]
+    assumptions:
+      - "Normal load, sliding distance per stroke, allowable wear volume and hot-hardness retention are supplied by the user."
+      - "Life estimates are comparative and require campaign validation."
+  EDX-FAILURE-RCA-V1:
+    version: "1.0.0"
+    name: "Structured failure investigation record"
+    reference: "EDX evidence checklist and review workflow; not an automated root-cause model."
+    valid_domain:
+      evidence: "Five required evidence categories are explicitly tracked."
+    assumptions:
+      - "Hypotheses and evidence counts are documentary; the system does not determine root cause."

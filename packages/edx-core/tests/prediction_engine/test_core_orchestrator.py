@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from edx_core.contracts.schemas import ChemicalComposition
+from edx_core.contracts.schemas import ChemicalComposition, HeatRecord
 from edx_core.intelligence.hybrid_calibrator import HybridResidualCalibrator
 from edx_core.prediction_engine.orchestrator import (
     CorePredictionOrchestrator,
@@ -173,3 +173,44 @@ def test_input_sampling_validates_uncertainty_paths_and_vector_sampling() -> Non
     assert sampled["initial_temperature_k"][0] - 800.0 == pytest.approx(
         sampled["initial_temperature_k"][1] - 790.0
     )
+
+
+def test_critical_temperature_runner_accepts_example_heat_without_microstructure() -> None:
+    composition = ChemicalComposition(
+        C=0.42, Mn=0.75, Si=0.25, Cr=1.05, Mo=0.20
+    )
+    heat = HeatRecord(
+        tenant_id="edx_pilot",
+        heat_id="CORRIDA-001",
+        steel_grade="AISI 4140",
+        composition=composition,
+        austenitizing_temp_K=1123.15,
+        grain_size_astm=8.0,
+        source_doc="Certificado Usina",
+    )
+
+    receipt = CorePredictionOrchestrator().run_critical_temperatures(heat)
+
+    assert receipt.result_si["Ac1"] > 0.0
+    assert receipt.result_si["Ac3"] > 0.0
+    assert receipt.result_si["Ms"] > 0.0
+    assert receipt.input_snapshot["heat_record"]["heat_id"] == "CORRIDA-001"
+    assert receipt.input_snapshot["heat_record"]["initial_microstructure"] is None
+    assert any(
+        "collapse to deterministic point estimates" in item
+        for item in receipt.assumptions
+    )
+    assert not any("±0.1%" in item for item in receipt.assumptions)
+
+
+def test_critical_temperature_runner_requires_composition() -> None:
+    heat = HeatRecord(
+        tenant_id="edx_pilot",
+        heat_id="CORRIDA-002",
+        steel_grade="AISI 4140",
+        austenitizing_temp_K=1123.15,
+        grain_size_astm=8.0,
+        source_doc="Certificado Usina",
+    )
+    with pytest.raises(ValueError, match="composition"):
+        CorePredictionOrchestrator().run_critical_temperatures(heat)

@@ -8,6 +8,7 @@ import numpy as np
 from edx_core.contracts.schemas import (
     CalculationReceipt,
     ChemicalComposition,
+    HeatRecord,
 )
 from edx_core.physics_engine.diffusion import (
     MODEL_ID as DIFFUSION_MODEL_ID,
@@ -257,6 +258,32 @@ class CorePredictionOrchestrator:
         self.random = np.random.default_rng(random_seed)
         self.calibrator = calibrator
 
+    def run_critical_temperatures(
+        self,
+        heat: HeatRecord,
+        *,
+        input_uncertainties: dict[str, float] | None = None,
+    ) -> CalculationReceipt:
+        """Calculate Andrews critical temperatures from a traceable heat record."""
+        if heat.composition is None:
+            raise ValueError("heat.composition is required for critical temperatures")
+        receipt = self.calculate(
+            CRITICAL_MODEL_ID,
+            composition=heat.composition,
+            input_uncertainties=input_uncertainties,
+        )
+        snapshot = receipt.input_snapshot.copy()
+        snapshot["heat_record"] = {
+            "tenant_id": heat.tenant_id,
+            "heat_id": heat.heat_id,
+            "steel_grade": heat.steel_grade,
+            "initial_microstructure": heat.initial_microstructure,
+            "austenitizing_temp_K": heat.austenitizing_temp_K,
+            "grain_size_astm": heat.grain_size_astm,
+            "source_doc": heat.source_doc,
+        }
+        return receipt.model_copy(update={"input_snapshot": snapshot})
+
     def _sample_inputs(
         self,
         inputs: dict[str, Any],
@@ -369,6 +396,21 @@ class CorePredictionOrchestrator:
             )
             for key, values in samples.items()
         }
+        assumptions = [
+            item
+            for item in baseline.assumptions
+            if not item.startswith("Reported interval is a ±0.1% numerical envelope")
+        ]
+        if uncertainties:
+            assumptions.append(
+                "Input uncertainties are propagated as independent normal "
+                f"distributions using {self.MONTE_CARLO_SAMPLES} samples."
+            )
+        else:
+            assumptions.append(
+                "No input uncertainty was supplied; confidence intervals collapse "
+                "to deterministic point estimates."
+            )
         snapshot = baseline.input_snapshot.copy()
         if uncertainties:
             snapshot["input_uncertainties"] = uncertainties.copy()
@@ -381,5 +423,6 @@ class CorePredictionOrchestrator:
                 "confidence_interval_95": intervals,
                 "warnings": warnings,
                 "domain_status": "in_domain",
+                "assumptions": assumptions,
             }
         )

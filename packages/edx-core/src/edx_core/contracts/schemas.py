@@ -134,15 +134,18 @@ class HeatRecord(StrictModel):
 
     @model_validator(mode="after")
     def require_complete_record_shape(self) -> "HeatRecord":
-        """Accept either the complete current contract or complete legacy shape."""
-        current_fields = (
+        """Accept current records with optional microstructure or complete legacy data."""
+        current_required_fields = (
             self.steel_grade,
-            self.initial_microstructure,
             self.austenitizing_temp_K,
             self.grain_size_astm,
             self.source_doc,
         )
-        current_complete = all(value is not None for value in current_fields)
+        current_metadata = (
+            *current_required_fields,
+            self.initial_microstructure,
+        )
+        current_complete = all(value is not None for value in current_required_fields)
         legacy_fields = (
             self.furnace_id,
             self.composition,
@@ -150,8 +153,11 @@ class HeatRecord(StrictModel):
             self.source,
         )
         legacy_complete = all(value is not None for value in legacy_fields)
-        if any(value is not None for value in current_fields) and not current_complete:
-            raise ValueError("Current heat records require all metallurgical fields")
+        if any(value is not None for value in current_metadata) and not current_complete:
+            raise ValueError(
+                "Current heat records require grade, austenitizing temperature, "
+                "grain size, and source document"
+            )
         if not current_complete and not legacy_complete:
             raise ValueError("HeatRecord requires a complete current or legacy shape")
         return self
